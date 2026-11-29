@@ -1,0 +1,85 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: SafeRoute - Serverless Safety-First Navigation Backend (AWS Free Tier)
+
+Globals:
+  Function:
+    Timeout: 15
+    MemorySize: 256
+    Runtime: nodejs20.x
+    Environment:
+      Variables:
+        NODE_ENV: production
+        DYNAMODB_REPORTS_TABLE: !Ref ReportsTable
+        DYNAMODB_HAVENS_TABLE: !Ref HavensTable
+        AWS_NODEJS_CONNECTION_REUSE_ENABLED: '1'
+
+Resources:
+  # 1. DynamoDB Table for Community Incident Reports (Dark spots, Harassment)
+  ReportsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: SafeRoute-Reports
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  # 2. DynamoDB Table for Safe Havens (Police, 24/7 Med, Fuel, ATMs)
+  HavensTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: SafeRoute-Havens
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  # 3. AWS Lambda Function running SafeRoute Express API
+  SafeRouteApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../server
+      Handler: src/lambda.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ReportsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref HavensTable
+      Events:
+        ApiEvent:
+          Type: HttpApi
+          Properties:
+            Path: /{proxy+}
+            Method: ANY
+
+  # 4. Amazon S3 Bucket for Static Frontend Web Hosting
+  ClientHostingBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "saferoute-web-${AWS::AccountId}"
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        BlockPublicPolicy: false
+        IgnorePublicAcls: false
+        RestrictPublicBuckets: false
+
+Outputs:
+  ApiEndpoint:
+    Description: HTTP API Gateway endpoint URL for SafeRoute Backend
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  ReportsTableName:
+    Description: DynamoDB Reports Table Name
+    Value: !Ref ReportsTable
+  HavensTableName:
+    Description: DynamoDB Havens Table Name
+    Value: !Ref HavensTable

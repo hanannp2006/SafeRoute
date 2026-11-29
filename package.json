@@ -1,0 +1,14 @@
+{
+  "name": "saferoute",
+  "version": "1.0.0",
+  "description": "SafeRoute - Women & Solo Commuter Safety Navigation Engine for Bharat (Techfest IIT Bombay)",
+  "scripts": {
+    "dev:server": "node --watch server/src/server.js",
+    "dev:client": "npm --prefix client run dev",
+    "build:client": "npm --prefix client run build",
+    "start": "node server/src/server.js"
+  },
+  "keywords": ["safety", "navigation", "aws", "bharat", "iit-bombay", "techfest", "women-safety"],
+  "author": "SafeRoute Team",
+  "license": "MIT"
+}
