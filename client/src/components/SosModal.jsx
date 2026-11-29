@@ -9,8 +9,9 @@ export default function SosModal({ isOpen, onClose, currentCoords }) {
 
   const handleTriggerSNS = async () => {
     setLoading(true);
+    const apiBase = import.meta.env.VITE_API_URL || '';
     try {
-      await fetch('/api/sos', {
+      await fetch(`${apiBase}/api/sos`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

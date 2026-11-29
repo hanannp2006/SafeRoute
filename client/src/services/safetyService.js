@@ -8,6 +8,8 @@
 
 import curatedCorridorsData from '../data/curatedCorridors.json';
 
+const API_BASE = import.meta.env.VITE_API_URL || '';
+
 // Curated corridors mapping
 const curatedMap = {};
 if (Array.isArray(curatedCorridorsData)) {
@@ -347,10 +349,11 @@ export function calculateRouteSafety(routeData, safeHavens = [], incidentReports
 
 export async function fetchHavens() {
   try {
-    const res = await fetch('/api/havens');
+    const res = await fetch(`${API_BASE}/api/havens`);
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) return data;
+      if (data.havens && Array.isArray(data.havens)) return data.havens;
       if (data.data && Array.isArray(data.data)) return data.data;
     }
   } catch (_) {}
@@ -361,10 +364,11 @@ export async function fetchHavens() {
 
 export async function fetchReports() {
   try {
-    const res = await fetch('/api/reports');
+    const res = await fetch(`${API_BASE}/api/reports`);
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) return data;
+      if (data.reports && Array.isArray(data.reports)) return data.reports;
       if (data.data && Array.isArray(data.data)) return data.data;
     }
   } catch (_) {}
@@ -375,14 +379,14 @@ export async function fetchReports() {
 
 export async function submitReport(reportData) {
   try {
-    const res = await fetch('/api/reports', {
+    const res = await fetch(`${API_BASE}/api/reports`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(reportData)
     });
     if (res.ok) {
       const data = await res.json();
-      return data;
+      return { success: true, data: data.report || data.data || data };
     }
   } catch (_) {}
 
@@ -405,11 +409,12 @@ export async function searchPlaces(query) {
 
   // Try API first
   try {
-    const res = await fetch(`/api/places/search?q=${encodeURIComponent(query.trim())}`);
+    const res = await fetch(`${API_BASE}/api/places/search?q=${encodeURIComponent(query.trim())}`);
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) return data;
-      if (data.data && Array.isArray(data.data)) return data.data;
+      if (data.results && Array.isArray(data.results) && data.results.length > 0) return data.results;
+      if (data.data && Array.isArray(data.data) && data.data.length > 0) return data.data;
     }
   } catch (_) {}
 
@@ -478,7 +483,7 @@ export async function fetchRoutes(origin, destination, travelMode = 'scooter') {
       travelMode: travelMode || 'scooter'
     });
 
-    const res = await fetch(`/api/routes?${query.toString()}`);
+    const res = await fetch(`${API_BASE}/api/routes?${query.toString()}`);
     if (res.ok) {
       const data = await res.json();
       if (data && data.success && data.data && data.data.routes) {
