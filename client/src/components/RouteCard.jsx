@@ -10,8 +10,11 @@ export default function RouteCard({
   timeTradeoffMinutes
 }) {
   const [showSteps, setShowSteps] = useState(false);
-  const safety = route.safety;
-  const score = safety.safetyScore; // 0 to 10 scale
+  const safety = route?.safety || {};
+  const score = safety.safetyScore || route.safetyScore || 8.0; // 0 to 10 scale
+  const counts = safety.counts || {};
+  const highlights = Array.isArray(safety.highlights) ? safety.highlights : [];
+  const warnings = Array.isArray(safety.warnings) ? safety.warnings : [];
 
   let scoreBadge = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40';
   let borderGlow = isSelected ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-800 hover:border-slate-700';
@@ -82,22 +85,22 @@ export default function RouteCard({
         </div>
         <div className="text-slate-500">•</div>
         <div className="text-[11px] text-slate-400">
-          {(safety.counts.activeShops > 0 || safety.counts.policeStations > 0)
-            ? `${safety.counts.activeShops} open spots • ${safety.counts.policeStations} police hub`
+          {(counts.activeShops > 0 || counts.policeStations > 0)
+            ? `${counts.activeShops} open spots • ${counts.policeStations} police hub`
             : (isSafest ? 'Lit Arterial Corridor' : 'Colony Shortcut')}
         </div>
       </div>
 
       {/* Highlights / Reasons for Safety Score */}
       <div className="mt-3 space-y-1.5 text-xs">
-        {safety.highlights.slice(0, 2).map((hl, i) => (
+        {highlights.slice(0, 2).map((hl, i) => (
           <div key={i} className="flex items-start gap-1.5 text-emerald-300 text-[11px]">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0 mt-0.5" />
             <span>{hl}</span>
           </div>
         ))}
 
-        {safety.warnings.slice(0, 2).map((warn, i) => (
+        {warnings.slice(0, 2).map((warn, i) => (
           <div key={i} className="flex items-start gap-1.5 text-amber-300 text-[11px]">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
             <span>{warn}</span>

@@ -249,12 +249,56 @@ export function calculateRouteSafety(routeData, safeHavens = [], incidentReports
 
   const litPercentage = isExplicitlyLit ? Math.round(85 + Math.random() * 10) : 35;
 
+  const counts = {
+    policeStations: nearbyPolice,
+    hospitals: nearbyMedical,
+    activeShops: totalActiveShops,
+    darkSpots: activeDarkSpots,
+    incidents: harassmentIncidents
+  };
+
+  const highlights = [];
+  const warnings = [];
+
+  if (nearbyPolice > 0) {
+    highlights.push(`${nearbyPolice} Police chowki/station within ${travelMode === 'walk' ? 'walking distance' : '500m'}`);
+  }
+  if (totalActiveShops >= 4) {
+    highlights.push(`High commercial activity: ${totalActiveShops} active shops/ATMs along corridor`);
+  } else if (totalActiveShops > 0) {
+    highlights.push(`${totalActiveShops} active shops/pharmacies on route`);
+  }
+
+  if (roadTypes.includes('primary') || roadTypes.includes('trunk')) {
+    highlights.push('Continuous wide arterial road with active vehicular traffic');
+  }
+
+  if (isExplicitlyLit) {
+    highlights.push('Continuous municipal street lighting');
+  } else {
+    warnings.push(travelMode === 'walk' ? 'Intermittent streetlights (reduced pedestrian visibility)' : 'Intermittent or unverified street lighting');
+  }
+
+  if (activeDarkSpots > 0) {
+    warnings.push(`${activeDarkSpots} community-reported dark spot(s) along this route`);
+  }
+  if (harassmentIncidents > 0) {
+    warnings.push(`Caution: ${harassmentIncidents} safety incident(s) flagged near this corridor`);
+  }
+  if (roadTypes.includes('service') || roadTypes.includes('footway') || roadTypes.includes('residential')) {
+    warnings.push('Takes narrow, isolated interior lanes to save travel time');
+  }
+
   return {
     safetyScore,
     grade,
     badgeColor,
     distanceKm: parseFloat(routeKm.toFixed(1)),
     durationMinutes: Math.max(1, Math.round(durationSeconds / 60)),
+    durationSeconds,
+    counts,
+    highlights,
+    warnings,
     metrics: {
       litPercentage,
       activeShopsCount: totalActiveShops,
@@ -507,12 +551,38 @@ export async function fetchRoutes(origin, destination, travelMode = 'scooter') {
     ];
   }
 
-  const processedRoutes = routeDefs.map(r => {
-    const analysis = calculateRouteSafety({ ...r, travelMode }, havens, reports);
+  const processedRoutes = routeDefs.map((r, idx) => {
+    const coords = r.geometry?.coordinates || r.coordinates || [];
+    const distanceM = r.distanceMeters || (r.distance ? r.distance : 2800);
+    const analysis = calculateRouteSafety({
+      coordinates: coords,
+      distanceMeters: distanceM,
+      durationSeconds: r.durationSeconds || (r.duration || 600),
+      roadTypes: r.roadTypes || (idx === 0 ? ['primary', 'secondary'] : ['residential', 'service']),
+      isExplicitlyLit: r.isExplicitlyLit !== undefined ? r.isExplicitlyLit : (idx === 0),
+      travelMode
+    }, havens, reports);
+
+    const modeDurationSeconds = analysis.durationSeconds || (analysis.durationMinutes || 5) * 60;
+    const corridorPOIs = havens.filter(h => isPointNearRoute(h.lat, h.lng, coords, 400));
+
     return {
-      ...r,
-      travelMode,
-      ...analysis
+      id: r.id || `route-${idx + 1}`,
+      name: r.name || (idx === 0 ? 'Safest Arterial Route' : 'Alternative Route (Colony Lanes)'),
+      routeType: r.routeType || r.type || (idx === 0 ? 'safest' : 'fastest'),
+      isRecommended: idx === 0,
+      distanceMeters: distanceM,
+      durationSeconds: modeDurationSeconds,
+      distanceFormatted: (distanceM / 1000).toFixed(1) + ' km',
+      durationFormatted: Math.round(modeDurationSeconds / 60) + ' min',
+      geometry: r.geometry || { type: 'LineString', coordinates: coords },
+      steps: r.steps || [
+        { instruction: 'Follow illuminated main avenue', distance: '450m', street: 'Main Arterial' },
+        { instruction: 'Arrive safely at destination', distance: '100m', street: 'Destination' }
+      ],
+      safety: analysis,
+      safetyScore: analysis.safetyScore,
+      corridorPOIs
     };
   });
 

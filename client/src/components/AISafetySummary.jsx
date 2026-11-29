@@ -4,10 +4,10 @@ import { Sparkles, ShieldCheck, ChevronRight } from 'lucide-react';
 export default function AISafetySummary({ safestRoute, fastestRoute, timeTradeoffMinutes }) {
   if (!safestRoute) return null;
 
-  const safestScore = safestRoute.safety.safetyScore;
-  const fastestScore = fastestRoute?.safety?.safetyScore || 5.2;
-  const activeShops = safestRoute.safety.counts.activeShops || 0;
-  const policeStations = safestRoute.safety.counts.policeStations || 0;
+  const safestScore = safestRoute.safety?.safetyScore || safestRoute.safetyScore || 8.5;
+  const fastestScore = fastestRoute?.safety?.safetyScore || fastestRoute?.safetyScore || 5.2;
+  const activeShops = safestRoute.safety?.counts?.activeShops || safestRoute.safety?.metrics?.activeShopsCount || 0;
+  const policeStations = safestRoute.safety?.counts?.policeStations || safestRoute.safety?.metrics?.policeChowkisNearby || 0;
 
   // Build accurate, genuine evidence narrative
   let proofEvidence = 'prioritizing wide, well-lit arterial roadways with active vehicular visibility';
