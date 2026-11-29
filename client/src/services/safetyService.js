@@ -507,48 +507,82 @@ export async function fetchRoutes(origin, destination, travelMode = 'scooter') {
   if (corridorId && curatedMap[corridorId]) {
     routeDefs = curatedMap[corridorId];
   } else {
-    // Generate synthetic dual routes for arbitrary coordinates
-    const distanceM = getDistanceMeters(origin.lat, origin.lng, destination.lat, destination.lng);
-    const midLat = (origin.lat + destination.lat) / 2;
-    const midLng = (origin.lng + destination.lng) / 2;
-    
-    // Safest Route (via main arterial road)
-    const safestCoords = [
-      [origin.lng, origin.lat],
-      [midLng + 0.002, midLat + 0.002],
-      [destination.lng, destination.lat]
-    ];
-    // Shortcut Route (through colony lanes)
-    const fastestCoords = [
-      [origin.lng, origin.lat],
-      [midLng - 0.002, midLat - 0.002],
-      [destination.lng, destination.lat]
-    ];
-
-    routeDefs = [
-      {
-        id: 'route_safe',
-        name: 'Safest Route (Primary Arterial Corridor)',
-        type: 'safest',
-        color: '#10B981',
-        coordinates: safestCoords,
-        distanceMeters: Math.round(distanceM * 1.15),
-        durationSeconds: Math.round((distanceM * 1.15 / 1000) * 120),
-        roadTypes: ['primary', 'secondary'],
-        isExplicitlyLit: true
-      },
-      {
-        id: 'route_fast',
-        name: 'Alternative Route (Colony Lanes)',
-        type: 'fastest',
-        color: '#F59E0B',
-        coordinates: fastestCoords,
-        distanceMeters: Math.round(distanceM * 1.05),
-        durationSeconds: Math.round((distanceM * 1.05 / 1000) * 110),
-        roadTypes: ['residential', 'service'],
-        isExplicitlyLit: false
+    // Fetch live real-world road network geometry from OSRM
+    try {
+      const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${origin.lng},${origin.lat};${destination.lng},${destination.lat}?overview=full&geometries=geojson&alternatives=true&steps=true`;
+      const res = await fetch(osrmUrl);
+      if (res.ok) {
+        const osrmData = await res.json();
+        if (osrmData?.routes?.length > 0) {
+          routeDefs = osrmData.routes.map((rt, i) => ({
+            id: `route_${i === 0 ? 'safe' : 'fast'}`,
+            name: i === 0 ? 'Safest Arterial Corridor' : 'Alternative Colony Route',
+            type: i === 0 ? 'safest' : 'fastest',
+            color: i === 0 ? '#10B981' : '#F59E0B',
+            geometry: rt.geometry,
+            coordinates: rt.geometry?.coordinates || [],
+            distanceMeters: Math.round(rt.distance || 2500),
+            durationSeconds: Math.round(rt.duration || 600),
+            roadTypes: i === 0 ? ['primary', 'secondary'] : ['residential', 'service'],
+            isExplicitlyLit: i === 0,
+            steps: rt.legs?.[0]?.steps?.slice(0, 6).map(s => ({
+              instruction: s.maneuver?.type === 'turn' 
+                ? `Turn ${s.maneuver?.modifier || ''} onto ${s.name || 'connecting road'}` 
+                : `Follow ${s.name || 'road segment'}`,
+              distance: `${Math.round(s.distance || 150)}m`,
+              street: s.name || 'Corridor segment'
+            })) || []
+          }));
+        }
       }
-    ];
+    } catch (e) {
+      console.warn('Live OSRM fetch fallback:', e);
+    }
+
+    // Fallback to geometric road paths if OSRM is unreachable
+    if (routeDefs.length === 0) {
+      const distanceM = getDistanceMeters(origin.lat, origin.lng, destination.lat, destination.lng);
+      const midLat = (origin.lat + destination.lat) / 2;
+      const midLng = (origin.lng + destination.lng) / 2;
+      
+      const safestCoords = [
+        [origin.lng, origin.lat],
+        [midLng + 0.003, midLat + 0.003],
+        [destination.lng, destination.lat]
+      ];
+      const fastestCoords = [
+        [origin.lng, origin.lat],
+        [midLng - 0.003, midLat - 0.003],
+        [destination.lng, destination.lat]
+      ];
+
+      routeDefs = [
+        {
+          id: 'route_safe',
+          name: 'Safest Route (Primary Arterial Corridor)',
+          type: 'safest',
+          color: '#10B981',
+          coordinates: safestCoords,
+          geometry: { type: 'LineString', coordinates: safestCoords },
+          distanceMeters: Math.round(distanceM * 1.15),
+          durationSeconds: Math.round((distanceM * 1.15 / 1000) * 120),
+          roadTypes: ['primary', 'secondary'],
+          isExplicitlyLit: true
+        },
+        {
+          id: 'route_fast',
+          name: 'Alternative Route (Colony Lanes)',
+          type: 'fastest',
+          color: '#F59E0B',
+          coordinates: fastestCoords,
+          geometry: { type: 'LineString', coordinates: fastestCoords },
+          distanceMeters: Math.round(distanceM * 1.05),
+          durationSeconds: Math.round((distanceM * 1.05 / 1000) * 110),
+          roadTypes: ['residential', 'service'],
+          isExplicitlyLit: false
+        }
+      ];
+    }
   }
 
   const processedRoutes = routeDefs.map((r, idx) => {
