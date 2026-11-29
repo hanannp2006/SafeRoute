@@ -7,6 +7,13 @@ import AISafetySummary from './components/AISafetySummary';
 import ReportModal from './components/ReportModal';
 import SosModal from './components/SosModal';
 import { Shield, Sparkles, Filter, Info, Eye, Layers, Compass } from 'lucide-react';
+import { 
+  fetchHavens, 
+  fetchReports, 
+  fetchRoutes, 
+  searchPlaces, 
+  submitReport 
+} from './services/safetyService';
 
 const CITIES = [
   {
@@ -61,16 +68,16 @@ export default function App() {
 
   const fetchHavensAndReports = async () => {
     try {
-      const [havensRes, reportsRes] = await Promise.all([
-        fetch('/api/havens').then(r => r.json()).catch(() => null),
-        fetch('/api/reports').then(r => r.json()).catch(() => null)
+      const [havensList, reportsList] = await Promise.all([
+        fetchHavens(),
+        fetchReports()
       ]);
 
-      if (havensRes?.success && havensRes.havens) {
-        setSafeHavens(havensRes.havens);
+      if (havensList && Array.isArray(havensList)) {
+        setSafeHavens(havensList);
       }
-      if (reportsRes?.success && reportsRes.reports) {
-        setReports(reportsRes.reports);
+      if (reportsList && Array.isArray(reportsList)) {
+        setReports(reportsList);
       }
     } catch (e) {
       console.warn('Using fallback data:', e);
@@ -82,25 +89,14 @@ export default function App() {
 
     setLoading(true);
     try {
-      const query = new URLSearchParams({
-        originLat: start.lat,
-        originLng: start.lng,
-        originName: start.name || 'Starting Point',
-        destLat: end.lat,
-        destLng: end.lng,
-        destName: end.name || 'Destination',
-        travelMode: mode || 'scooter'
-      });
+      const data = await fetchRoutes(start, end, mode);
 
-      const res = await fetch(`/api/routes?${query.toString()}`);
-      const data = await res.json();
-
-      if (data.success && data.data.routes) {
-        setRoutes(data.data.routes);
-        setSafestRouteId(data.data.safestRouteId);
-        setFastestRouteId(data.data.fastestRouteId);
-        setSelectedRouteId(data.data.safestRouteId);
-        setTimeTradeoff(data.data.timeTradeoffMinutes || 2);
+      if (data && data.routes && data.routes.length > 0) {
+        setRoutes(data.routes);
+        setSafestRouteId(data.safestRouteId);
+        setFastestRouteId(data.fastestRouteId);
+        setSelectedRouteId(data.safestRouteId);
+        setTimeTradeoff(data.timeTradeoffMinutes || 2);
       }
     } catch (err) {
       console.error('Error fetching routes:', err);
@@ -166,10 +162,9 @@ export default function App() {
     try {
       // 1. Geocode origin if changed or missing
       if (!currentStart || originName !== currentStart.name) {
-        const res = await fetch(`/api/places/search?q=${encodeURIComponent(originName.trim())}`);
-        const data = await res.json();
-        if (data.success && data.results && data.results.length > 0) {
-          const match = data.results[0];
+        const matches = await searchPlaces(originName.trim());
+        if (matches && matches.length > 0) {
+          const match = matches[0];
           currentStart = { name: match.name, lat: match.lat, lng: match.lng };
           setOrigin(currentStart);
         } else {
@@ -181,10 +176,9 @@ export default function App() {
 
       // 2. Geocode destination if changed or missing
       if (!currentEnd || destName !== currentEnd.name) {
-        const res = await fetch(`/api/places/search?q=${encodeURIComponent(destName.trim())}`);
-        const data = await res.json();
-        if (data.success && data.results && data.results.length > 0) {
-          const match = data.results[0];
+        const matches = await searchPlaces(destName.trim());
+        if (matches && matches.length > 0) {
+          const match = matches[0];
           currentEnd = { name: match.name, lat: match.lat, lng: match.lng };
           setDestination(currentEnd);
         } else {
@@ -231,14 +225,9 @@ export default function App() {
 
   const handleReportSubmit = async (reportData) => {
     try {
-      const res = await fetch('/api/reports', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reportData)
-      });
-      const data = await res.json();
-      if (data.success && data.report) {
-        setReports(prev => [data.report, ...prev]);
+      const res = await submitReport(reportData);
+      if (res && res.data) {
+        setReports(prev => [res.data, ...prev]);
         if (origin && destination && routes.length > 0) {
           calculateRoutes(origin, destination);
         }

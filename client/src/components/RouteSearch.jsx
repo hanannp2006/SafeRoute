@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { MapPin, Navigation, ArrowUpDown, Moon, Car, Bike, Footprints, LocateFixed, Search, X } from 'lucide-react';
+import { searchPlaces } from '../services/safetyService';
 
 export default function RouteSearch({
   originName,
@@ -37,18 +38,15 @@ export default function RouteSearch({
     setIsSearchingPlaces(true);
     searchTimeoutRef.current = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/places/search?q=${encodeURIComponent(query.trim())}`);
-        const data = await res.json();
-        if (data.success && data.results) {
-          if (field === 'origin') setOriginSuggestions(data.results);
-          if (field === 'dest') setDestSuggestions(data.results);
-        }
+        const results = await searchPlaces(query);
+        if (field === 'origin') setOriginSuggestions(results);
+        if (field === 'dest') setDestSuggestions(results);
       } catch (err) {
         console.warn('Autocomplete fetch error:', err);
       } finally {
         setIsSearchingPlaces(false);
       }
-    }, 280);
+    }, 250);
   };
 
   const handleOriginChange = (e) => {
